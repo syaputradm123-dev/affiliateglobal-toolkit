@@ -18,21 +18,20 @@ import {
   Trash2
 } from 'lucide-react';
 
-// Menginjeksi font dan custom utilities untuk tema terang yang clean dan elegan
 const globalStyles = `
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Poppins:wght@400;500;600;700;800&display=swap');
 
   :root {
     --light-bg: #f8fafc;
     --light-card: #ffffff;
-    --gold-start: #d97706; /* amber-600 */
-    --gold-end: #f59e0b;   /* amber-500 */
-    --gold-text: #b45309;  /* amber-700 for better legibility on light bg */
+    --gold-start: #d97706;
+    --gold-end: #f59e0b;
+    --gold-text: #b45309;
   }
 
   body {
     background-color: var(--light-bg);
-    color: #1e293b; /* slate-800 */
+    color: #1e293b;
     font-family: 'Inter', sans-serif;
   }
 
@@ -49,7 +48,7 @@ const globalStyles = `
   }
 
   .bg-gold-gradient {
-    background: linear-gradient(to right, #fbbf24, #f59e0b); /* amber-400 to amber-500 */
+    background: linear-gradient(to right, #fbbf24, #f59e0b);
   }
 
   .clean-shadow {
@@ -63,10 +62,9 @@ const globalStyles = `
   .glass-panel {
     background: rgba(255, 255, 255, 0.95);
     backdrop-filter: blur(10px);
-    border: 1px solid #e2e8f0; /* slate-200 */
+    border: 1px solid #e2e8f0;
   }
 
-  /* Custom Scrollbar */
   ::-webkit-scrollbar {
     width: 6px;
   }
@@ -74,11 +72,11 @@ const globalStyles = `
     background: var(--light-bg);
   }
   ::-webkit-scrollbar-thumb {
-    background: #cbd5e1; /* slate-300 */
+    background: #cbd5e1;
     border-radius: 10px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #94a3b8; /* slate-400 */
+    background: #94a3b8;
   }
 `;
 
@@ -226,6 +224,20 @@ const FileUpload = ({ label, onFileChange }) => {
   );
 }
 
+// Helper: convert File to base64 for sending to Gemini API
+const fileToBase64 = (file) => {
+  return new Promise((resolve, reject) => {
+    if (!file) { resolve(null); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = reader.result.split(',')[1];
+      resolve({ data: base64, mimeType: file.type });
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+};
+
 const HomeView = ({ navigate }) => {
   const stats = [
     { label: 'Total Konten Dibuat', value: '1,284', icon: <Sparkles className="text-amber-600" /> },
@@ -288,23 +300,33 @@ const BlogGeneratorView = () => {
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
   const [lang, setLang] = useState('Bahasa Indonesia');
+  const [imageFile, setImageFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState('');
+  const [error, setError] = useState('');
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     if (!title || !desc) return;
     setLoading(true);
     setResult('');
-    
-    // Simulasi proses AI: Membaca input spesifik pengguna dan meraciknya ke dalam format rekomendasi natural
-    setTimeout(() => {
-      if (lang === 'Bahasa Indonesia') {
-        setResult(`Judul >> Menemukan Kenyamanan Baru dengan ${title}\n\nDeskripsi >> Belakangan ini saya sedang mencari produk yang bisa menyederhanakan keseharian, dan akhirnya memutuskan untuk mencoba ${title}. Menariknya, produk ini benar-benar sesuai dengan ekspektasi: ${desc}. Rasanya menyenangkan menemukan sesuatu yang tidak hanya fungsional, tapi juga terasa pas dan natural untuk rutinitas kita.\n\nKeunggulan >> \n• Sentuhan estetika dan desain ${title} yang terasa dipikirkan dengan sangat matang.\n• Sangat praktis dan membantu mempermudah aktivitas harian tanpa terasa berlebihan.\n• Mengingat fungsinya (${desc.substring(0, 50)}...), material yang digunakan terasa solid dan tahan lama.\n• Memberikan kenyamanan pemakaian yang intuitif sejak hari pertama.\n\nPenutup >> Jika Anda sedang mencari sesuatu yang mirip untuk kebutuhan sehari-hari, ${title} ini mungkin layak masuk daftar pertimbangan. Anda bisa melihat detail visual dan informasi lebih lengkapnya melalui tautan di profil saya.`);
+    setError('');
+    try {
+      const image = await fileToBase64(imageFile);
+      const response = await fetch('/api/generate-blog', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, desc, lang, image })
+      });
+      const data = await response.json();
+      if (data.error) {
+        setError('Gagal generate: ' + data.error);
       } else {
-        setResult(`Judul >> Discovering a New Level of Comfort with ${title}\n\nDeskripsi >> Lately, I've been looking for ways to simplify my daily routine, and I decided to try out ${title}. Interestingly, it perfectly met my expectations: ${desc}. It's refreshing to find something that isn't just functional, but genuinely fits seamlessly into our lifestyle.\n\nKeunggulan >> \n• The aesthetic and design of ${title} feel incredibly thoughtful and well-crafted.\n• Highly practical, seamlessly blending into daily tasks without being overly complicated.\n• Given its core features (${desc.substring(0, 50)}...), the materials used feel both solid and reassuring.\n• An intuitive user experience that makes sense from the very first use.\n\nPenutup >> If you happen to be looking for something similar for your daily needs, ${title} might be worth exploring. Feel free to check the link in my bio if you'd like a closer look at the details and visuals.`);
+        setResult(data.result || 'Gagal generate, coba lagi.');
       }
-      setLoading(false);
-    }, 1500);
+    } catch (err) {
+      setError('Terjadi kesalahan koneksi. Coba lagi.');
+    }
+    setLoading(false);
   };
 
   return (
@@ -317,7 +339,7 @@ const BlogGeneratorView = () => {
       <Card className="space-y-6">
         <Input label="Judul / Nama Produk" placeholder="Contoh: Smartwatch Series X" value={title} onChange={(e) => setTitle(e.target.value)} />
         <TextArea label="Deskripsi Singkat Produk" placeholder="Jelaskan fitur utama atau masalah yang diselesaikan..." value={desc} onChange={(e) => setDesc(e.target.value)} />
-        <FileUpload label="Upload Gambar Produk (Opsional untuk referensi)" />
+        <FileUpload label="Upload Gambar Produk (Opsional untuk referensi)" onFileChange={setImageFile} />
         <Toggle label="Bahasa Output" leftOption="Bahasa Indonesia" rightOption="English" value={lang} onChange={setLang} />
         
         <div className="pt-6 mt-4 border-t border-slate-100">
@@ -325,6 +347,7 @@ const BlogGeneratorView = () => {
             {loading ? <span className="animate-pulse">Menghasilkan...</span> : <><Sparkles size={18} /> Generate Konten</>}
           </Button>
         </div>
+        {error && <p className="text-sm text-red-600">{error}</p>}
       </Card>
 
       <CopyBox content={result} />
@@ -339,67 +362,39 @@ const ImagePromptView = () => {
   
   const [useModel, setUseModel] = useState('Tanpa Model');
   const [modelDesc, setModelDesc] = useState('');
-  const [modelImage, setModelImage] = useState(null);
+  const [productImage, setProductImage] = useState(null);
   
   const [useTypography, setUseTypography] = useState('Tanpa Teks & Logo');
   
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState('');
+  const [error, setError] = useState('');
 
   const styles = ['Studio Photography', 'Natural Outdoor', 'Lifestyle Setting', 'Flat Lay', 'Luxury Premium', 'Minimalist'];
   const ratios = ['1:1', '4:5', '16:9'];
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     if (!desc) return;
     setLoading(true);
     setResult('');
-    
-    setTimeout(() => {
-      const lighting = style === 'Studio Photography' || style === 'Luxury Premium' ? 'dramatic studio lighting, soft box' : 'natural sunlight, soft shadows';
-      const extra = style === 'Luxury Premium' ? 'gold accents, dark background, highly detailed, 8k resolution, photorealistic' : 'clean composition, sharp focus, 4k';
-      
-      let prompt = `A professional product photography of ${desc}.`;
-      
-      if (useModel === 'Dengan Model') {
-        const characterDesc = modelDesc ? modelDesc : 'a character matching the reference image';
-        prompt += ` Featuring a model: ${characterDesc}. The model is gracefully interacting with the product in a natural way.`;
-        
-        if (modelImage) {
-          const fakeUrl = `https://img.url/${modelImage.name.replace(/\s+/g, '_')}`;
-          prompt = `${fakeUrl} ` + prompt + ` --cref ${fakeUrl} --cw 100`;
-        }
+    setError('');
+    try {
+      const image = await fileToBase64(productImage);
+      const response = await fetch('/api/generate-image-prompt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ desc, style, ratio, useModel, modelDesc, useTypography, image })
+      });
+      const data = await response.json();
+      if (data.error) {
+        setError('Gagal generate: ' + data.error);
+      } else {
+        setResult(data.result || 'Gagal generate, coba lagi.');
       }
-
-      if (useTypography === 'Dengan Teks & Logo') {
-        const lowerDesc = desc.toLowerCase();
-        let autoText = "PREMIUM EXCLUSIVE";
-        let autoLogo = "minimalist and elegant abstract monogram logo";
-        
-        if (lowerDesc.includes('parfum') || lowerDesc.includes('wangi') || lowerDesc.includes('botol')) {
-          autoText = "PURE ESSENCE";
-          autoLogo = "delicate aesthetic floral emblem logo";
-        } else if (lowerDesc.includes('sepatu') || lowerDesc.includes('sneaker')) {
-          autoText = "STEP FORWARD";
-          autoLogo = "dynamic and sleek wing motion logo";
-        } else if (lowerDesc.includes('jam') || lowerDesc.includes('watch') || lowerDesc.includes('arloji')) {
-          autoText = "TIMELESS ELEGANCE";
-          autoLogo = "classic luxury crest logo";
-        } else if (lowerDesc.includes('skincare') || lowerDesc.includes('krim') || lowerDesc.includes('serum')) {
-          autoText = "NATURAL GLOW";
-          autoLogo = "minimalist leaf and water drop logo";
-        } else if (lowerDesc.includes('baju') || lowerDesc.includes('kaos') || lowerDesc.includes('jaket')) {
-          autoText = "URBAN STYLE";
-          autoLogo = "modern geometric fashion logo";
-        }
-        
-        prompt += ` Incorporate elegant and modern typography design seamlessly integrated into the composition. The text must exactly read "${autoText}". Also feature a distinct logo design: ${autoLogo}.`;
-      }
-      
-      prompt += ` Style: ${style}. ${lighting}. ${extra}. Cinematic composition. Award winning photography. --ar ${ratio} --v 6.0`;
-      
-      setResult(prompt);
-      setLoading(false);
-    }, 1200);
+    } catch (err) {
+      setError('Terjadi kesalahan koneksi. Coba lagi.');
+    }
+    setLoading(false);
   };
 
   return (
@@ -410,7 +405,7 @@ const ImagePromptView = () => {
       </div>
 
       <Card className="space-y-6">
-        <FileUpload label="Upload Foto Produk (Sebagai referensi bentuk)" />
+        <FileUpload label="Upload Foto Produk (Sebagai referensi bentuk)" onFileChange={setProductImage} />
         <TextArea label="Deskripsi Visual Produk" placeholder="Contoh: Botol parfum kaca elegan dengan tutup emas, cairan berwarna amber..." value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} />
         
         <div className="border-t border-slate-100 pt-6 mt-2 space-y-5">
@@ -425,10 +420,6 @@ const ImagePromptView = () => {
           {useModel === 'Dengan Model' && (
             <div className="animate-in fade-in slide-in-from-top-2 duration-300 space-y-5 bg-slate-50 p-5 rounded-xl border border-slate-100">
               <h4 className="text-sm font-bold text-slate-800">Detail Model (Opsional)</h4>
-              <FileUpload 
-                label="Upload Foto Referensi Model/Wajah" 
-                onFileChange={setModelImage} 
-              />
               <Input 
                 label="Deskripsi Model & Pakaian" 
                 placeholder="Contoh: Wanita muda Asia, rambut sebahu, memakai kemeja sutra putih..." 
@@ -456,7 +447,7 @@ const ImagePromptView = () => {
               <div>
                 <h4 className="text-sm font-bold text-amber-900 mb-1">AI Auto-Typography Aktif</h4>
                 <p className="text-xs text-amber-700/80 leading-relaxed pr-2">
-                  Tidak perlu repot! Sistem AI akan otomatis membaca "Deskripsi Visual Produk" Anda di atas, lalu menciptakan kalimat promosi singkat (contoh: "PURE ESSENCE") beserta bentuk logo yang estetik dan disatukan langsung ke dalam gambar.
+                  Sistem AI akan otomatis membaca "Deskripsi Visual Produk" Anda di atas, lalu menciptakan kalimat promosi singkat beserta bentuk logo yang estetik.
                 </p>
               </div>
             </div>
@@ -471,6 +462,7 @@ const ImagePromptView = () => {
             {loading ? <span className="animate-pulse">Menyusun Prompt...</span> : <><Sparkles size={18} /> Generate Prompt</>}
           </Button>
         </div>
+        {error && <p className="text-sm text-red-600">{error}</p>}
       </Card>
 
       <CopyBox content={result} />
@@ -484,34 +476,37 @@ const VideoScriptView = () => {
   const [voStyle, setVoStyle] = useState('Friendly Casual');
   const [voLang, setVoLang] = useState('Bahasa Indonesia');
   const [duration, setDuration] = useState('15 Detik');
+  const [productImage, setProductImage] = useState(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState('');
+  const [error, setError] = useState('');
 
   const vidStyles = ['Cinematic', 'UGC Style', 'Product Showcase', 'Unboxing Style', 'Lifestyle'];
   const voStyles = ['Energetic Female', 'Calm Male', 'Friendly Casual', 'Professional Narrator', 'No Voice Over'];
   const durations = ['5 Detik', '10 Detik', '15 Detik'];
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     if (!desc) return;
     setLoading(true);
     setResult('');
-    
-    setTimeout(() => {
-      let script = `[VISUAL INSTRUCTIONS]\nStyle: ${vidStyle}\nDuration: ${duration.replace(' Detik', 's')}\nAction: Camera pans smoothly over the product. Focus on texture and premium details. Lighting is dynamic, creating depth and highlighting the product's best angles. Visuals should demonstrate: ${desc}.\n\n`;
-      
-      if (voStyle !== 'No Voice Over') {
-        const dialog = voLang === 'Bahasa Indonesia' 
-          ? `"Bosan dengan yang biasa? Saatnya beralih ke standar baru. Desain premium, performa luar biasa. Buktikan sendiri bedanya hari ini!"`
-          : `"Tired of the ordinary? It's time to upgrade to a new standard. Premium design, incredible performance. Experience the difference today!"`;
-        
-        script += `[AUDIO / VOICE OVER]\nVoice Actor: ${voStyle} (${voLang})\nDialog: ${dialog}\nMusic: Upbeat, modern subtle luxury background music.`;
+    setError('');
+    try {
+      const image = await fileToBase64(productImage);
+      const response = await fetch('/api/generate-video-script', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ desc, vidStyle, voStyle, voLang, duration, image })
+      });
+      const data = await response.json();
+      if (data.error) {
+        setError('Gagal generate: ' + data.error);
       } else {
-        script += `[AUDIO]\nMusic: Trendy, upbeat instrumental suitable for ${vidStyle} aesthetic. Audio synced with dynamic visual cuts.`;
+        setResult(data.result || 'Gagal generate, coba lagi.');
       }
-
-      setResult(script);
-      setLoading(false);
-    }, 1500);
+    } catch (err) {
+      setError('Terjadi kesalahan koneksi. Coba lagi.');
+    }
+    setLoading(false);
   };
 
   return (
@@ -522,7 +517,7 @@ const VideoScriptView = () => {
       </div>
 
       <Card className="space-y-6">
-        <FileUpload label="Upload Gambar Produk" />
+        <FileUpload label="Upload Gambar Produk" onFileChange={setProductImage} />
         <TextArea label="Deskripsi Produk & Pesan Utama" placeholder="Contoh: Sepatu lari premium, super ringan, cocok untuk marathon..." value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} />
         
         <SelectCard title="Gaya Visual Video" options={vidStyles} selected={vidStyle} onSelect={setVidStyle} />
@@ -543,6 +538,7 @@ const VideoScriptView = () => {
             {loading ? <span className="animate-pulse">Menulis Script...</span> : <><Sparkles size={18} /> Generate Script</>}
           </Button>
         </div>
+        {error && <p className="text-sm text-red-600">{error}</p>}
       </Card>
 
       <CopyBox content={result} />
